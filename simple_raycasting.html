@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<body style="margin: 0; background: #000; overflow: hidden;">
+    <canvas id="c"></canvas>
+    <script>
+        const canvas = document.getElementById('c');
+        const ctx = canvas.getContext('2d');
+        let w = canvas.width = window.innerWidth;
+        let h = canvas.height = window.innerHeight;
+
+        const mouse = { x: 0, y: 0 };
+        // Each wall is a line segment: [x1, y1, x2, y2]
+        const walls = [
+            [300, 200, 500, 500],
+            [100, 400, 600, 100],
+            [w - 100, 100, w - 100, h - 100]
+        ];
+
+        window.onmousemove = e => { mouse.x = e.clientX; mouse.y = e.clientY; };
+
+        // THE MATH: Line-Line Intersection
+        function getIntersection(p1, p2, p3, p4) {
+            const den = (p4.y - p3.y) * (p2.x - p1.x) - (p4.x - p3.x) * (p2.y - p1.y);
+            if (den === 0) return null; // Parallel
+
+            const t = ((p4.x - p3.x) * (p1.y - p3.y) - (p4.y - p3.y) * (p1.x - p3.x)) / den;
+            const u = ((p2.x - p1.x) * (p1.y - p3.y) - (p2.y - p1.y) * (p1.x - p3.x)) / den;
+
+            // t is the distance along the ray (0 to 1)
+            // u is the distance along the wall (0 to 1)
+            if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+                return {
+                    x: p1.x + t * (p2.x - p1.x),
+                    y: p1.y + t * (p2.y - p1.y),
+                    offset: t
+                };
+            }
+            return null;
+        }
+
+        function animate() {
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, w, h);
+
+            const rayOrigin = { x: w / 2, y: h / 2 };
+            let closestIntersect = null;
+
+            // Draw Walls
+            ctx.strokeStyle = '#fff';
+            walls.forEach(wall => {
+                ctx.beginPath();
+                ctx.moveTo(wall[0], wall[1]);
+                ctx.lineTo(wall[2], wall[3]);
+                ctx.stroke();
+
+                // Check intersection for this wall
+                const intersect = getIntersection(
+                    rayOrigin, mouse, 
+                    { x: wall[0], y: wall[1] }, { x: wall[2], y: wall[3] }
+                );
+
+                if (intersect) {
+                    if (!closestIntersect || intersect.offset < closestIntersect.offset) {
+                        closestIntersect = intersect;
+                    }
+                }
+            });
+
+            // Draw Ray
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgba(0, 255, 255, 0.3)';
+            ctx.moveTo(rayOrigin.x, rayOrigin.y);
+            
+            if (closestIntersect) {
+                ctx.lineTo(closestIntersect.x, closestIntersect.y);
+                ctx.stroke();
+                // Intersection point
+                ctx.fillStyle = '#f00';
+                ctx.beginPath();
+                ctx.arc(closestIntersect.x, closestIntersect.y, 5, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.lineTo(mouse.x, mouse.y);
+                ctx.stroke();
+            }
+
+            requestAnimationFrame(animate);
+        }
+        animate();
+    </script>
+</body>
+</html>

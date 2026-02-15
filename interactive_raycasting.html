@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Raycasting Evolution - theAmlanPati</title>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: monospace; }
+        #ui { position: fixed; top: 20px; left: 20px; color: #fff; pointer-events: none; }
+        .phase-label { color: #00f2ff; font-weight: bold; font-size: 1.5rem; }
+        .description { opacity: 0.8; margin-top: 5px; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div id="phaseTitle" class="phase-label">PHASE A: SINGLE RAY (IGNORE WALLS)</div>
+        <div class="description" id="phaseDesc">The ray follows the mouse but doesn't "see" obstacles yet.</div>
+        <p>Press 1, 2, 3, or 4 to switch phases</p>
+    </div>
+    <canvas id="c"></canvas>
+
+    <script>
+        const canvas = document.getElementById('c');
+        const ctx = canvas.getContext('2d');
+        let w = canvas.width = window.innerWidth;
+        let h = canvas.height = window.innerHeight;
+
+        let currentPhase = 'A';
+        const mouse = { x: 0, y: 0 };
+        const rayOrigin = { x: w / 2, y: h / 2 };
+
+        const walls = [
+            [300, 200, 500, 500],
+            [100, 400, 600, 100],
+            [w - 200, 100, w - 100, h - 200],
+            [w / 2 - 100, h - 100, w / 2 + 100, h - 50]
+        ];
+
+        window.onmousemove = e => { mouse.x = e.clientX; mouse.y = e.clientY; };
+
+        // Handle Keyboard Input for Phase Switching
+        window.onkeydown = (e) => {
+            const titles = {
+                '1': "PHASE A: SINGLE RAY (IGNORE WALLS)",
+                '2': "PHASE B: THE HIT (DETECTION)",
+                '3': "PHASE C: THE OCCLUSION (SHADOW LOGIC)",
+                '4': "PHASE D: THE SWEEP (360 DEGREES)"
+            };
+            const descs = {
+                '1': "The ray follows the mouse but doesn't 'see' obstacles yet.",
+                '2': "The math detects the wall and marks the intersection with a red dot.",
+                '3': "The ray stops at the first wall it hits. This is the foundation of digital sight.",
+                '4': "Casting rays in every direction to define the visible boundaries of the world."
+            };
+
+            if (titles[e.key]) {
+                currentPhase = String.fromCharCode(64 + parseInt(e.key)); // 1->A, 2->B, etc
+                document.getElementById('phaseTitle').innerText = titles[e.key];
+                document.getElementById('phaseDesc').innerText = descs[e.key];
+            }
+        };
+
+        function getIntersection(p1, p2, p3, p4) {
+            const den = (p4.y - p3.y) * (p2.x - p1.x) - (p4.x - p3.x) * (p2.y - p1.y);
+            if (den === 0) return null;
+            const t = ((p4.x - p3.x) * (p1.y - p3.y) - (p4.y - p3.y) * (p1.x - p3.x)) / den;
+            const u = ((p2.x - p1.x) * (p1.y - p3.y) - (p2.y - p1.y) * (p1.x - p3.x)) / den;
+            if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+                return { x: p1.x + t * (p2.x - p1.x), y: p1.y + t * (p2.y - p1.y), offset: t };
+            }
+            return null;
+        }
+
+        function drawWall(wall) {
+            ctx.beginPath();
+            ctx.moveTo(wall[0], wall[1]);
+            ctx.lineTo(wall[2], wall[3]);
+            ctx.stroke();
+        }
+
+        function castRay(target, drawHit = false, limitToClosest = false) {
+            let closestIntersect = null;
+
+            walls.forEach(wall => {
+                const intersect = getIntersection(
+                    rayOrigin, target, 
+                    { x: wall[0], y: wall[1] }, { x: wall[2], y: wall[3] }
+                );
+
+                if (intersect) {
+                    if (!closestIntersect || intersect.offset < closestIntersect.offset) {
+                        closestIntersect = intersect;
+                    }
+                }
+            });
+
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgba(0, 255, 255, 0.4)';
+            ctx.moveTo(rayOrigin.x, rayOrigin.y);
+
+            if (limitToClosest && closestIntersect) {
+                ctx.lineTo(closestIntersect.x, closestIntersect.y);
+            } else {
+                ctx.lineTo(target.x, target.y);
+            }
+            ctx.stroke();
+
+            if (drawHit && closestIntersect) {
+                ctx.fillStyle = '#f00';
+                ctx.beginPath();
+                ctx.arc(closestIntersect.x, closestIntersect.y, 5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function animate() {
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, w, h);
+
+            // Draw Walls
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            walls.forEach(drawWall);
+
+            // Logic based on Current Phase
+            if (currentPhase === 'A') {
+                // Phase A: Just a line to the mouse
+                ctx.beginPath();
+                ctx.strokeStyle = 'rgba(0, 255, 255, 0.4)';
+                ctx.moveTo(rayOrigin.x, rayOrigin.y);
+                ctx.lineTo(mouse.x, mouse.y);
+                ctx.stroke();
+            } 
+            else if (currentPhase === 'B') {
+                // Phase B: Detection (Red dot, no clipping)
+                castRay(mouse, true, false);
+            } 
+            else if (currentPhase === 'C') {
+                // Phase C: Occlusion (Clipping the line)
+                castRay(mouse, true, true);
+            } 
+            else if (currentPhase === 'D') {
+                // Phase D: The Sweep (Every 10 degrees)
+                for (let a = 0; a < 360; a += 10) {
+                    const rad = a * (Math.PI / 180);
+                    // Shoot rays out to a far distance (2000px)
+                    const target = {
+                        x: rayOrigin.x + Math.cos(rad) * 2000,
+                        y: rayOrigin.y + Math.sin(rad) * 2000
+                    };
+                    castRay(target, false, true);
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        window.onresize = () => {
+            w = canvas.width = window.innerWidth;
+            h = canvas.height = window.innerHeight;
+        };
+
+        animate();
+    </script>
+</body>
+</html>

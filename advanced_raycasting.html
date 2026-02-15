@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<body style="margin: 0; background: #000; overflow: hidden;">
+    <canvas id="c"></canvas>
+    <script>
+        const canvas = document.getElementById('c');
+        const ctx = canvas.getContext('2d');
+        let w, h;
+        const walls = [];
+        let mouse = { x: -100, y: -100 };
+
+        function init() {
+            w = canvas.width = window.innerWidth;
+            h = canvas.height = window.innerHeight;
+            walls.length = 0;
+            // Border walls
+            walls.push([{x:0,y:0},{x:w,y:0}], [{x:w,y:0},{x:w,y:h}], [{x:w,y:h},{x:0,y:h}], [{x:0,y:h},{x:0,y:0}]);
+            // Random internal walls
+            for(let i=0; i<5; i++){
+                let x1 = Math.random()*w, y1 = Math.random()*h;
+                walls.push([{x:x1, y:y1}, {x:x1+Math.random()*200-100, y:y1+Math.random()*200-100}]);
+            }
+        }
+
+        window.onmousemove = e => { mouse.x = e.clientX; mouse.y = e.clientY; };
+
+        function getIntersect(ray, seg) {
+            const x1 = seg[0].x, y1 = seg[0].y, x2 = seg[1].x, y2 = seg[1].y;
+            const x3 = ray.a.x, y3 = ray.a.y, x4 = ray.a.x + Math.cos(ray.angle), y4 = ray.a.y + Math.sin(ray.angle);
+            const den = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+            if (den == 0) return null;
+            const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den;
+            const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / den;
+            return (t > 0 && t < 1 && u > 0) ? { x: x1 + t * (x2 - x1), y: y1 + t * (y2 - y1), dist: u } : null;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, w, h);
+            
+            // Collect all unique angles to corners
+            let angles = [];
+            walls.forEach(wall => {
+                [wall[0], wall[1]].forEach(p => {
+                    const angle = Math.atan2(p.y - mouse.y, p.x - mouse.x);
+                    angles.push(angle - 0.0001, angle, angle + 0.0001);
+                });
+            });
+            angles.sort((a, b) => a - b);
+
+            const points = [];
+            angles.forEach(angle => {
+                const ray = { a: mouse, angle: angle };
+                let closest = null;
+                walls.forEach(wall => {
+                    const hit = getIntersect(ray, wall);
+                    if (hit && (!closest || hit.dist < closest.dist)) closest = hit;
+                });
+                if (closest) points.push(closest);
+            });
+
+            // Draw Light Polygon
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.moveTo(points[0].x, points[0].y);
+            points.forEach(p => ctx.lineTo(p.x, p.y));
+            ctx.closePath();
+            
+            // Gradient effect
+            const g = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 500);
+            g.addColorStop(0, 'rgba(255, 255, 200, 0.8)');
+            g.addColorStop(1, 'rgba(255, 255, 200, 0)');
+            ctx.fillStyle = g;
+            ctx.fill();
+
+            requestAnimationFrame(draw);
+        }
+
+        window.onresize = init;
+        init();
+        draw();
+    </script>
+</body>
+</html>
